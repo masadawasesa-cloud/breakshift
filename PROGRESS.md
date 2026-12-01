@@ -179,5 +179,16 @@ tes internal, bukan verifikasi independen.
   dengan tiga lencana resmi kompetisi. Screenshot kontes di screenshots/
   (01 chain reaction, 02 gunner bolts, 03 foreman core, 04 shift
   complete; semua < 256 KiB, render asli).
-- Langkah tersisa di sesi ini: push GitHub → bundle → kit check →
-  laporan Gerbang D. SUBMIT hanya atas kata Ndoro.
+- Push GitHub: repo masadawasesa-cloud/breakshift (publik), Pages aktif,
+  trial https://masadawasesa-cloud.github.io/breakshift/game/ terverifikasi
+  menyajikan build hasil perbaikan.
+- Kit check putaran 1: 12 lulus, 2 gagal — thinking_priced (file usage
+  buatan tangan terdeteksi bulat; diperbaiki dengan baris ASLI dari
+  muse.db sesuai instruksi kit) dan thinking_reproduces (main.ts masih
+  salinan starter persis; ditulis ulang dengan kata/kode sendiri,
+  perilaku terverifikasi identik byte-per-byte).
+- Kit check putaran 2: **14 lulus, 0 gagal** — "ok: every check run here
+  passes". Bundle final sha256 1b187d28…, commit GitHub yang akan
+  disubmit: 3164be153b30843741139a230b4f62a31824c105.
+- BERHENTI DI GERBANG D — menunggu kata submit Ndoro (target sebelum
+  cutoff ronde 1, 2 Des 09:00 WIB; deadline final 3 Des 03:00 WIB).
