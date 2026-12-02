@@ -249,3 +249,16 @@ tes internal, bukan verifikasi independen.
   Deadline final 3 Des 03:00 WIB; cutoff ronde 1 (2 Des 09:00 WIB)
   diperkirakan lewat tanpa submit — entri tetap terhitung dari ronde
   saat masuk.
+
+## Gate D re-audit round (2 Dec, ~09:38–10:00 WIB)
+Denny's re-audit (Analisis-Gerbang-D.html): 7.8/10 provisional, Gate D HELD — one blocker + packaging.
+- Nested explosion REPRODUCED verbatim (tools/repro-nested.mjs): orders [R,VA,VB]/[VA,R,VB] TypeError reading 'x' in explode(), score 750; [VA,VB,R] 800.
+- Fix: explode() rewritten as a queue of generations (no recursion), victim set as references + seen set (one fate per unit per event). Stated chain rule: one chain step per generation; detonator scores at standing mult, victims at the stepped mult; fuse >0.15 caught primed volatile is fuse-cut and survives; <=0.15 queues as next generation. Fixture now 650 in ALL orders.
+- Regression tools/test-blast-matrix.mjs: 19/19 (6 permutations, fuse .1/.15/.2, radius in/out, gunner+bulwark mix 850, player in/out, unprimed victim 450, triple chain 900, maxChain 3).
+- drive-audit B3 nested assertions updated to the stated rule (350 fuse-cut event, 650 total).
+- Popup: CORE EXPOSED now replaces a live POD DOWN popup (filter in the both-pods branch).
+- Suites on the fixed build: slice 15/15, full 16/16, audit 19/19, zero exceptions.
+- Natural run (1 attempt, as asked): game over wave 5, score 3,450 — no win, reported as-is.
+- Screenshots retaken in the reviewer's order (tools/capture-gated.mjs + capture-chain2.mjs): 01 wave-5 mix frame 2 (CHAIN x2 collision, bolts, player opaque/clear), 02 punch-chain (wall-KO detonation, +150/+300), 03 foreman core at NORMAL 3 lives, score 200, popups exactly [CORE EXPOSED!], 04 game over 600.
+- TEST_REPORT.md v3. Push: 24 files, GitHub HEAD 95eef4f24240044a444dd0157dfc07f83a93f981; Pages verified serving the fix. Usage v3 (137 rows), bundle sha256 7d68a6e9..., kit check 14 passed / 0 failed, authorship 65.1%.
+- STOPPED at Gate D again. Submit (same title as before, commit 95eef4f2) only on Denny's word.

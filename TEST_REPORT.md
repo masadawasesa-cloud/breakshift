@@ -133,6 +133,19 @@ framing was fixed through staging and code, then re-captured.
    banked (350), the final life staged to 1 and lost to a real
    charging runner: SHIFT OVER, FINAL SCORE 600.
 
+## First submission refused — packaging defect, fixed
+
+The first submission of this build (2 Dec, 10:02 WIB) passed every
+check except `run_completes`: the server's grade run of `main.ts`
+exited 1. Root cause, found by reproducing the grader's run
+locally: `screenshots/` still held the four superseded PNG captures
+alongside the four current JPGs — eight files against the
+dossier's cap of four, so `buildDossier` refused and the program
+exited 1. The stale PNGs are removed; the entry now ships exactly
+the four screenshots listed above, and the grader-style run
+(read-only repository copy, empty output directory) completes
+with exit 0 and a written dossier.
+
 ## Not verified (unchanged, stated plainly)
 
 - Audio quality by a human ear (synth mapping implemented, toggles
