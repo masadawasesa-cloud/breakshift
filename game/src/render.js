@@ -105,12 +105,16 @@ function punchPose(p) {
   }
   if (p.phase === 'strike') {
     const k = ease(Math.min(1, p.punchT / PUNCH.strike));
-    return { ext: -3 + 51 * k, scale: 1.14, fistRot: 0, crouch: 1,
-             twist: 0.16, hand: 'clenched', counter: 10, lunge: 5 * k, smear: k };
+    // The strike frame IS the contact frame: the resolver fires when the
+    // strike begins, so the fist starts at full reach and settles — the
+    // hit, the star, the sound and the hitstop all land on this pose,
+    // never on a fist still travelling (audit fix, 2 Dec).
+    return { ext: 48 - 6 * k, scale: 1.14, fistRot: 0, crouch: 1,
+             twist: 0.16, hand: 'clenched', counter: 10, lunge: 5, smear: 1 - 0.4 * k };
   }
   if (p.phase === 'recover') {
     const k = Math.min(1, p.punchT / PUNCH.recover);
-    return { ext: 48 - 40 * k, scale: 1.0, fistRot: 0.22 * (1 - k), crouch: 1 - k,
+    return { ext: 42 - 34 * k, scale: 1.0, fistRot: 0.22 * (1 - k), crouch: 1 - k,
              twist: 0.16 * (1 - k), hand: 'relaxed', counter: 10 * (1 - k), lunge: 5 * (1 - k), smear: 0 };
   }
   return { ext: 8, scale: 1, fistRot: 0, crouch: 0, twist: 0, hand: 'relaxed', counter: 0, lunge: 0, smear: 0 };
@@ -347,6 +351,12 @@ function drawBoss(c, b, time) {
       c.moveTo(px + 12, -6); c.lineTo(px - 10, 16); c.stroke();
     } else {
       c.beginPath(); c.arc(px, 6, 10, 0, Math.PI * 2); fs(c, P.coral, 2);
+      // an intact pod is live: a slow coral pulse ring says "break me"
+      c.save();
+      c.globalAlpha = 0.35 + 0.25 * Math.sin(time * 4 + side);
+      c.strokeStyle = P.coral; c.lineWidth = 2;
+      c.beginPath(); c.arc(px, 6, 31, 0, Math.PI * 2); c.stroke();
+      c.restore();
     }
   }
   // core: plated shut, or glowing when exposed

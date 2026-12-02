@@ -1,80 +1,107 @@
-# BREAKSHIFT — Test Report (Tahap 7, QA final)
+# BREAKSHIFT — Test Report v2 (Tahap 7 audit-fix round, 2 Dec 2026)
 
-Build under test: the fixed build after the Gate C correction round
-(win-screen message cleanup, wave-message sequencing, Bulwark block ring,
-CORE LOCKED feedback, slightly larger gunner bolts). All evidence below
-comes from this one build; folder `tahap7/`.
+Build under test: the build after Denny's live all-in-one audit
+(06:51 WIB, verdict 7.3/10, release held). One correction round, no new
+features, no style change. All evidence below comes from this one
+build; folders `tahap7/` (Gate C round) and `tahap8/` (this round).
+Labels used honestly throughout: **natural** = played through the
+game's own input only; **fixture** = start state staged with the
+project's dev hooks, actions after that are real input unless the
+test says **module** (world stepped directly, the audit's own method).
+
+## What the audit found, and what changed
+
+1. **Boss softlock (blocker)** — when the 6 s core window lapsed
+   without a hit, both pods stayed broken forever and no thrown unit
+   could reopen the core. `stepBoss` now repairs both pods when the
+   window expires and announces CORE SEALED; the cycle can repeat.
+2. **R did nothing on the win screen (blocker)** — the key handler
+   accepted over/play/pause but not win, while the win overlay says
+   PRESS R TO WORK AGAIN. Win is now a restartable state.
+3. **Explosion exception (blocker)** — a blast that removed units
+   while the unit loop was mid-iteration crashed the frame
+   (`undefined.stateT`). The loop now iterates a snapshot with
+   membership checks, and removals resolve their own index; a unit
+   already gone is never stepped or scored twice.
+4. **Dash mixed axes** — the dash vector fell back per axis, giving
+   √2-length diagonal dashes up to 41% too fast. One whole vector
+   now: movement direction when moving, aim when still, normalised.
+5. **Hit landed before the fist arrived** — the punch resolver fires
+   at strike start, but the pose started at ext −3. The strike pose
+   now starts at full reach (ext 48) and settles, so fist, star,
+   sound, throw and hitstop share one contact moment.
+6. **Focus** — blur drops every held input; a hidden tab also
+   pauses. Nothing resumes by itself.
+7. **Terminal priority** — death is flagged during the frame and
+   resolved once, at frame end, ahead of any win or wave advance:
+   if the player falls in the frame the boss falls, the shift is
+   lost. Nothing spawns or pays out after the decision.
+8. **Reset** — a new run clears flash, plate flash, shake, banner,
+   freeze, dev holds and punch count. Kept on purpose: best score
+   and the accessibility/sound preferences.
+9. **Boss teaching** — the wave-6 banner now reads THROW ENEMIES
+   INTO BOTH PODS, a broken pod announces POD DOWN, a missed window
+   announces CORE SEALED, and intact pods carry a slow pulse ring.
+10. **Found while testing the fixes (not in the audit)** — a stale
+    wave-clear timer could survive into wave 6 and crash
+    `startWave(7)`. `startWave` now clears the timer, and the
+    advance is guarded to waves below 6.
 
 ## Automated suites (real input via the browser debugging protocol)
 
-- `tools/drive-slice.mjs` — **15/15 PASS**: title, punch poses
-  (windup/strike/recover), throw, plate bounce, chain ×2 scoring,
-  hitstop, pause, game over at 0 lives, restart resets, mute, and the
-  staged runner never hits a passive player. Zero console errors.
-- `tools/drive-full.mjs` — **16/16 PASS**: gunner fires and cools down,
-  a bolt costs a life, Bulwark blocks a frontal punch and is thrown from
-  behind, Volatile primes/explodes and its AoE scores, an empty field
-  advances the wave with the +250 clean bonus, both boss pods break to
-  thrown runners, the core opens, three core hits bring the boss down,
-  boss down + field clear reaches SHIFT COMPLETE, V/F accessibility
-  toggles work. Zero console errors.
-- Entry program: `node main.ts` run twice offline into two output
-  folders — outputs byte-identical (deterministic); dossier written.
+- `tools/drive-slice.mjs` — **15/15 PASS** (core slice: poses, throw,
+  plate bounce, chain scoring, hitstop, pause, game over, restart).
+- `tools/drive-full.mjs` — **16/16 PASS** (gunner, bulwark facing,
+  volatile AoE, wave advance + clean bonus, boss pods/core/win,
+  accessibility toggles).
+- `tools/drive-audit.mjs` — **19/19 PASS**, written for this round:
+  the full boss cycle after a missed window (pods repair → reopen →
+  3 core hits → win, fixture-staged pod deliveries, real punches on
+  the core); R from the win screen; explosion safety in both spawn
+  orders and a nested two-volatile chain with exact scoring
+  (350 / 350 / 450→900, module fixtures); dash vectors in 4
+  directions with opposed aim, diagonal/cardinal ratio 1.00,
+  stationary dash follows aim; strike-start pose = contact pose
+  (ext 48, target already thrown); blur stops a held key, hidden
+  tab pauses; same-frame boss-down + death resolves to game over
+  (module fixture); reset clears run state and keeps preferences.
+  Zero page exceptions or console errors across the suite.
+- Entry program: `node main.ts` run twice offline — outputs
+  byte-identical (deterministic); dossier written.
 
-## Gate C corrections — verified
+## Natural progression (bot, real input only, no state writes)
 
-- **Win screen**: at the win transition all combat popups/stars are
-  cleared and remaining debris ages out behind the results layer
-  (`tahap7/win-screen.png` — title, final score, time, max chain only).
-- **Message sequencing**: the wave banner and CLEAN WAVE +250 now arrive
-  0.6 s after the last KO, so combat feedback finishes first
-  (suite timing confirms the bonus lands after the KO score).
-- **Bulwark front/back**: a frontal block now also draws a steel ring on
-  the shield face, distinct from a successful throw
-  (`tahap7/bulwark-blocked.png`: BLOCKED + ring + sparks; compare
-  `tahap7/bulwark-back.png`: full throw).
-- **FOREMAN phases**: punching the closed core answers **CORE LOCKED**
-  with a clang (`tahap7/boss-core-locked.png`); the exposed core pulses
-  and core hits count up on screen (`tahap7/boss-core-exposed.png`).
-- **Contact star**: re-captured on this build — on the fist face at
-  contact, gone once the victim has flown (`tahap7/star-contact.png`,
-  `tahap7/star-after.png`). No size increase, per the Gate C ruling.
-- **Projectiles**: bolt radius 5.5 → 7 and a longer trail after the
-  480 px downscale check showed the old bolts marginal
-  (`tahap7/gunner-small-480.png`, `tahap7/gunner-fight.png`).
-- **Flash reduction**: same staged hit with flash on vs reduced
-  (`tahap7/fx-flash-on.png`, `tahap7/fx-flash-reduced.png`) — the
-  reduced frame keeps the star and sparks, drops the white overlay.
+The bot reads state to steer — like a player watching the screen —
+and plays only through keyboard/mouse. Three versions ran 40
+attempts in total. Best results by version: v2 wave 5 (5,300);
+v3 wave 5 (3,900); v4 **wave 6 — the boss — score 8,050** (attempt
+11 of 14). A death-cause log (3 attempts, every life loss with the
+surrounding scene) drove the v4 changes: gunner bolts were the top
+killer, then standing beside a dazed bulwark as it woke.
 
-## Natural progression (no staging — a bot plays via real input only)
-
-Two driver versions, 12 attempts total, every attempt starting from the
-title screen with 3 lives:
-
-- Best: **wave 5 of 6, score 5,300** (kite-and-punish driver).
-- Other attempts ended on waves 3–4 (scores 1,100–2,700).
-- The boss wave and a natural win were **not** reached by the bot.
-  Boss fight and win are proven by the fixture suite above, where the
-  start position is staged and every action after it is real input.
-- `tahap7/natural-video.mp4` — frames from the second driver's attempts
-  (25 s at 18 fps), unedited.
-
-Honest reading: waves 3–5 are the difficulty wall for a purely reactive
-player (the mix waves, not the boss). The bot reacts at a fixed rate
-with no anticipation, so this does not prove the game is too hard for a
-human — but a full natural win is also not proven. Reported as a finding
-for the Gate D decision, not silently rebalanced.
+**Stated plainly: the bot has not won the game naturally.** It
+reached the boss once in 40 attempts and died there. The win itself
+is proven by the audit suite's boss cycle (fixture-staged pod
+deliveries, real punches, 9 staged lives — a fixture, not natural
+progression) and by drive-full's boss tests. Median bot death is
+wave 3; waves 3–5 remain the difficulty wall for a purely reactive
+player. That is a balance observation for Denny's decision, not
+something this round changed: the audit's fix list contained no
+rebalance, and none was made.
 
 ## The fixture question from Gate C
 
-The win screenshot with 9 life icons and time 0:01 **is a test fixture**:
-the boss test stages wave 6 with `setLives(9)` so the pod/core sequence
-can run without the bot dying, and the clock starts at the staging
-moment. It is not a natural completion and is never presented as one;
-natural-progression evidence is the separate set above.
+The win screenshot with 9 life icons and time 0:01 **is a test
+fixture**: the boss test stages wave 6 with `setLives(9)` so the
+pod/core sequence can run without the bot dying, and the clock
+starts at the staging moment. It is not a natural completion and
+is never presented as one.
 
 ## Not verified
 
-- Audio: synthesized and code-reviewed, never heard by a human ear.
-- Performance on a real desktop (the test VM is far slower than one).
-- Human difficulty/balance feel — see the natural-progression finding.
+- Audio quality by a human ear (the synth mapping is implemented
+  and toggles are tested; nobody has listened critically).
+- A human beginner playtest.
+- Long-session performance on a real desktop (short headless
+  samples sat at the 16.7 ms frame median; the audit's own
+  sampling agreed).

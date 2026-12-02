@@ -25,7 +25,7 @@ function createWorld() {
     shake: { t: 0, dur: 0.001, x: 0, y: 0 },
     flags: { shake: 1, flash: 1 },   // Tahap 6 accessibility: shake scale, flash on/off
     score: 0, best: 0, chain: 0, mult: 1, maxChain: 0,
-    wave: 1, queue: [], waveClean: true, banner: null, clearT: 0, coreHintT: 0,
+    wave: 1, queue: [], waveClean: true, banner: null, clearT: 0, coreHintT: 0, playerDown: false,
     player: {
       x: 300, y: 350, vx: 0, vy: 0, aim: 0, lives: 3,
       phase: 'ready', punchT: 0, punchCount: 0, didHit: false,
@@ -67,19 +67,26 @@ function spawnUnit(w, kind) {
 }
 function startWave(w, n) {
   w.wave = n; w.waveClean = true;
+  w.clearT = 0; // a pending wave-clear timer belongs to the old wave only
   w.queue = WAVES[n - 1].slice();
   w.spawnT = 0.4;
-  w.banner = { text: n === 6 ? 'THE FOREMAN' : 'WAVE ' + n + '/06', sub: n === 6 ? 'BREAK THE PRESS' : '', t: 0, life: 1.6 };
+  w.banner = { text: n === 6 ? 'THE FOREMAN' : 'WAVE ' + n + '/06', sub: n === 6 ? 'THROW ENEMIES INTO BOTH PODS' : '', t: 0, life: 1.6 };
   if (n === 6) {
     w.boss = { x: 480, y: 158, dir: 1, pods: { l: { hp: 1, broken: false }, r: { hp: 1, broken: false } },
       coreExposedT: 0, coreHits: 0, clampT: 2.6, clamp: null, spawnT: 3.5, down: false };
   }
 }
 function startGame(w) {
+  // A new run starts from a clean slate: score, timers, flashes, shake and
+  // dev holds from the old run never leak into it. Kept on purpose: best
+  // score and the player's accessibility/sound preferences (w.flags).
   w.mode = 'play'; w.score = 0; w.chain = 0; w.mult = 1; w.maxChain = 0; w.time = 0;
-  w.clearT = 0; w.coreHintT = 0;
+  w.clearT = 0; w.coreHintT = 0; w.playerDown = false;
+  w.flashT = 0; w.plateFlashL = 0; w.plateFlashR = 0; w.banner = null; w.debugHold = null;
+  w.shake.t = 999; w.shake.mag = 0;
   const p = w.player;
   p.lives = 3; p.x = 300; p.y = 380; p.invulnT = 0; p.phase = 'ready'; p.dashT = 0; p.dashCd = 0;
+  p.punchT = 0; p.punchCount = 0; p.flashT = 0; p.dashDx = 1; p.dashDy = 0;
   w.runners = []; w.fx = []; w.parts = []; w.bolts = []; w.boss = null; w.freezeT = 0;
   w.spawnedCount = 0;
   startWave(w, 1);
@@ -90,7 +97,13 @@ function scoreKO(w, u) {
   w.score += pts;
   addFx(w, { kind: 'popup', x: u.x, y: u.y - 30, t: 0, life: 0.8, text: '+' + pts });
 }
-function koUnit(w, u, idx) {
+function koUnit(w, u) {
+  // The unit list mutates while frames process (explosions remove other
+  // units), so an index passed in by a caller can be stale or the unit
+  // already gone. Always resolve the unit's own position, and treat an
+  // absent unit as already handled — never splice blind, never score twice.
+  const idx = w.runners.indexOf(u);
+  if (idx < 0) return;
   if (u.kind === 'volatile' && u.primed) { explode(w, u, idx); return; }
   scoreKO(w, u);
   burst(w, u.x, u.y, '#FF5364');
@@ -108,7 +121,8 @@ function explode(w, u, idx) {
   w.freezeT = Math.max(w.freezeT, 0.06);
   shake(w, 7, 0.7);
   if (window.__bsAudio) window.__bsAudio.boom();
-  w.runners.splice(idx, 1);
+  const selfAt = w.runners.indexOf(u);
+  if (selfAt >= 0) w.runners.splice(selfAt, 1);
   const p = w.player;
   if (p.invulnT <= 0 && p.dashT <= 0 && Math.hypot(p.x - u.x, p.y - u.y) < BLAST_R) hitPlayer(w);
   for (let i = w.runners.length - 1; i >= 0; i--) {
@@ -121,13 +135,17 @@ function explode(w, u, idx) {
   }
 }
 function hitPlayer(w) {
+  if (w.mode !== 'play' || w.playerDown) return; // one terminal outcome per run
   const p = w.player;
   p.lives--; p.invulnT = 1.6; p.flashT = 0.25;
   w.chain = 0; w.mult = 1; w.waveClean = false;
   w.freezeT = Math.max(w.freezeT, 0.06);
   shake(w, 6, 2.4);
   if (window.__bsAudio) window.__bsAudio.hurt();
-  if (p.lives <= 0) { w.mode = 'over'; w.best = Math.max(w.best, w.score); w.fx = []; }
+  // Death is only flagged here. stepWorld resolves it once, at the end of
+  // the frame, with priority over a same-frame win or wave advance: if
+  // the player falls in the frame the boss falls, the shift is lost.
+  if (p.lives <= 0) w.playerDown = true;
 }
 function startPunch(w) {
   const p = w.player;
@@ -250,7 +268,13 @@ function stepPlayer(w, dt, input) {
   p.dashCd = Math.max(0, p.dashCd - dt);
   if (input.dash && p.dashCd <= 0 && p.dashT <= 0) {
     p.dashT = 0.14; p.dashCd = 1.1;
-    p.dashDx = mx || Math.cos(p.aim); p.dashDy = my || Math.sin(p.aim);
+    // One vector, chosen whole: the movement direction when moving (it is
+    // already normalised above), the aim direction when standing still.
+    // Never a per-axis mix — that produced diagonal dashes 41% too fast.
+    let dvx = mx, dvy = my;
+    if (dvx === 0 && dvy === 0) { dvx = Math.cos(p.aim); dvy = Math.sin(p.aim); }
+    const dl = Math.hypot(dvx, dvy) || 1;
+    p.dashDx = dvx / dl; p.dashDy = dvy / dl;
     if (window.__bsAudio) window.__bsAudio.dash();
   }
   if (p.dashT > 0) {
@@ -304,6 +328,8 @@ function stepThrown(w, r, dt) {
             b.coreExposedT = 6;
             addFx(w, { kind: 'popup', x: b.x, y: b.y - 46, t: 0, life: 1.1, text: 'CORE EXPOSED!' });
             if (window.__bsAudio) window.__bsAudio.coreOpen();
+          } else {
+            addFx(w, { kind: 'popup', x: px, y: py - 42, t: 0, life: 0.9, text: 'POD DOWN' });
           }
         }
         return null;
@@ -417,7 +443,17 @@ function stepBoss(w, dt) {
   b.x += b.dir * speed * dt;
   if (b.x < 300) { b.x = 300; b.dir = 1; }
   if (b.x > 660) { b.x = 660; b.dir = -1; }
-  if (b.coreExposedT > 0) b.coreExposedT -= dt;
+  if (b.coreExposedT > 0) {
+    b.coreExposedT -= dt;
+    if (b.coreExposedT <= 0) {
+      // The window was missed: the pods come back online so the cycle can
+      // be run again. Without this the boss locks forever — both pods stay
+      // broken and no thrown unit can ever reopen the core.
+      b.pods.l.broken = false; b.pods.l.hp = 1; b.pods.r.broken = false; b.pods.r.hp = 1;
+      addFx(w, { kind: 'popup', x: b.x, y: b.y - 46, t: 0, life: 1.1, text: 'CORE SEALED' });
+      if (window.__bsAudio) window.__bsAudio.clang();
+    }
+  }
   // clamp slams: telegraphed zone under a clamp, then a slam
   b.clampT -= dt;
   if (!b.clamp && b.clampT <= 0) {
@@ -470,12 +506,16 @@ function stepWorld(w, dt, input) {
   if (w.queue.length && w.runners.length < 3 && w.spawnT <= 0) {
     spawnUnit(w, w.queue.shift()); w.spawnT = 1.1;
   }
-  for (let i = w.runners.length - 1; i >= 0; i--) {
-    const r = w.runners[i];
+  // Iterate a snapshot: a unit's step can explode a Volatile, which
+  // removes other units mid-loop. Anything already gone is skipped, and
+  // removals resolve their own index (see koUnit), so no step ever reads
+  // a unit that is no longer there.
+  for (const r of [...w.runners]) {
+    if (!w.runners.includes(r)) continue;
     const res = stepUnit(w, r, dt);
-    if (res === 'ko') { koUnit(w, r, i); continue; }
+    if (res === 'ko') { koUnit(w, r); continue; }
     if (res === 'gone') continue; // a primed Volatile removed itself by exploding
-    if (r.state === 'thrown') {
+    if (r.state === 'thrown' && w.runners.includes(r)) {
       for (const o of w.runners) {
         if (o === r || o.state === 'thrown') continue;
         if (Math.hypot(o.x - r.x, o.y - r.y) < 36) {
@@ -506,10 +546,12 @@ function stepWorld(w, dt, input) {
     }
     if (dead) w.bolts.splice(i, 1);
   }
-  // Wave clear / win. The next wave's banner and the clean bonus arrive
-  // 0.6 s after the last KO, so combat feedback finishes first and the
-  // summary never fights it for the same moment (Gate C note, Denny).
-  if (w.clearT > 0) {
+  // Terminal resolution, once per frame, ahead of any wave advance or
+  // win: a player who fell this frame loses the shift, even if the boss
+  // fell in the same frame. Nothing spawns or pays out after this.
+  if (w.playerDown) {
+    w.mode = 'over'; w.best = Math.max(w.best, w.score); w.fx = [];
+  } else if (w.clearT > 0) {
     w.clearT -= dt;
     if (w.clearT <= 0) {
       if (w.waveClean) {
@@ -517,7 +559,7 @@ function stepWorld(w, dt, input) {
         addFx(w, { kind: 'popup', x: 480, y: 300, t: 0, life: 1.1, text: 'CLEAN WAVE +250' });
       }
       if (window.__bsAudio) window.__bsAudio.waveClear();
-      startWave(w, w.wave + 1);
+      if (w.wave < 6) startWave(w, w.wave + 1); // wave 6 ends in the win check below, never an advance
     }
   } else if (!w.queue.length && w.runners.length === 0) {
     if (w.wave < 6) w.clearT = 0.6;

@@ -28,7 +28,12 @@ addEventListener('keydown', (e) => {
     if (world.mode === 'play') world.mode = 'pause';
     else if (world.mode === 'pause') world.mode = 'play';
   } else if (k === 'KeyR') {
-    if (world.mode === 'over' || world.mode === 'play' || world.mode === 'pause') startGame(world);
+    // Restart from every end state the overlays promise it on: game over
+    // AND the win screen (PRESS R TO WORK AGAIN) — win was missing here.
+    if (world.mode === 'over' || world.mode === 'win' || world.mode === 'play' || world.mode === 'pause') {
+      mouseDown = false; punchQueued = false;
+      startGame(world);
+    }
   }
   window.__bsAudio.init();
 });
@@ -39,6 +44,21 @@ addEventListener('keyup', (e) => {
   else if (k === 'KeyW' || k === 'ArrowUp') input.up = 0;
   else if (k === 'KeyS' || k === 'ArrowDown') input.down = 0;
   else if (k === 'Space') input.dash = false;
+});
+// Focus policy: a key released while the window is unfocused never sends
+// its keyup here, so held keys would stick. On blur, drop every held
+// input; when the tab is hidden, also pause the run. Nothing resumes by
+// itself — the player unpauses with Escape.
+function clearHeldInput() {
+  input.left = input.right = input.up = input.down = 0;
+  input.dash = false; mouseDown = false; punchQueued = false;
+}
+addEventListener('blur', clearHeldInput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearHeldInput();
+    if (world.mode === 'play') world.mode = 'pause';
+  }
 });
 canvas.addEventListener('mousemove', (e) => {
   const p = toWorld(e); input.mx = p.x; input.my = p.y;
