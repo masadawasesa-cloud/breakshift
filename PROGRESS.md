@@ -262,3 +262,17 @@ Denny's re-audit (Analisis-Gerbang-D.html): 7.8/10 provisional, Gate D HELD — 
 - Screenshots retaken in the reviewer's order (tools/capture-gated.mjs + capture-chain2.mjs): 01 wave-5 mix frame 2 (CHAIN x2 collision, bolts, player opaque/clear), 02 punch-chain (wall-KO detonation, +150/+300), 03 foreman core at NORMAL 3 lives, score 200, popups exactly [CORE EXPOSED!], 04 game over 600.
 - TEST_REPORT.md v3. Push: 24 files, GitHub HEAD 95eef4f24240044a444dd0157dfc07f83a93f981; Pages verified serving the fix. Usage v3 (137 rows), bundle sha256 7d68a6e9..., kit check 14 passed / 0 failed, authorship 65.1%.
 - STOPPED at Gate D again. Submit (same title as before, commit 95eef4f2) only on Denny's word.
+
+## SUBMIT (2 Dec, on Denny's word)
+- 10:02 WIB submit #1 (commit 95eef4f2, bundle 7d68a6e9): accepted, then REFUSED — all checks pass except run_completes: the server grade run of main.ts exited 1.
+- Root cause (reproduced locally, grader-style): screenshots/ held 8 files — the 4 superseded PNGs alongside the 4 current JPGs — over the dossier cap of 4, so buildDossier refused. (Local kit check did not catch it; the server run did. Lesson: run main.ts grader-style before every submit.)
+- Fix: 4 stale PNGs trashed (recoverable), TEST_REPORT v3 addendum, push HEAD 4ab4849d8879fe0bd80db323927db58155af451e (20 files). Grader-style run from a read-only clone: exit 0, dossier.json written.
+- Bundle v4 (usage 138 rows, sha256 6a0d3536...), kit check 14/0.
+- 10:1x WIB submit #2: submission 01a234b8-ab7f-7777-bae9-711ffdd52d53, claim AF-7VF8K-RK6SR-5KRQ8-9KV0H, stage CHECKED (all checks passed). Counts from round 2 (cutoff 2 Dec 15:00 WIB); final deadline 3 Dec 03:00 WIB. Claim only with Denny's preview + approval if placed.
+
+## Directed visual polish pass (2 Dec, per Rancangan-Visual-Terarah-BREAKSHIFT.md)
+- Tahap 1-3 implemented: Foreman nameplate plaque, results panel with real run data, HUD LIVES label + 3 slots, title loop line, event-driven callouts (POW/BAM/CLANG/KRAK/BOOM) with anti-clutter rules, thrown-unit trails, reduced-flash Volatile, light arena pass. Zero mechanics changes.
+- Capture-driven fixes: callout bursts sized from measured text; one label per event point (bigger word replaces); callout clamp keeps the whole burst inside the floor.
+- Tests: callouts 12/12, blast matrix 19/19, drive-audit 19/19, drive-slice 15/15, drive-full 16/16, public-build smoke PASS (shots.js no longer loaded by index.html).
+- New dossier set (all natural bot play, real input only): 01-cover (W3, 2000), 02-chain-boom (W4, x6 chain), 03-foreman (W6, 8200, new plaque), 04-shift-over (panel, 6200). Grader-style main.ts run: exit 0, dossier with 4 images.
+- NOT pushed, NOT resubmitted — awaiting Ndoro separate word (doc section 14). Counted entry remains 01a234b8. Final deadline 3 Dec 03:00 WIB.

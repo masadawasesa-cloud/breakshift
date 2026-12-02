@@ -22,7 +22,7 @@ window.__bs = {
                 clampX: w.boss.clamp ? w.boss.clamp.x : null } : null,
       plateFlashL: w.plateFlashL || 0, plateFlashR: w.plateFlashR || 0,
       fx: w.fx.length,
-      fxList: w.fx.map(f => ({ kind: f.kind, text: f.text || null, col: f.col || null })),
+      fxList: w.fx.map(f => ({ kind: f.kind, text: f.text || null, word: f.word || null, col: f.col || null, x: f.x, y: f.y })),
     };
   },
   stage: {

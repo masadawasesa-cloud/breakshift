@@ -36,6 +36,49 @@ function createWorld() {
   };
 }
 function addFx(w, fx) { w.fx.push(fx); }
+// ---- Comic callouts (visual polish pass, Rancangan Visual Terarah §6) ----
+// Purely cosmetic fx entries: a callout never touches score, chain, timers,
+// hitboxes or knockback. It is added only where a real event resolves, and
+// the anti-clutter rules live here so no caller can stack text: boss status
+// popups win their space, at most two callouts within ~150 px, at most
+// three large ones in the arena, and a word never repeats on top of itself.
+const CALLOUT_PRIO = { 'BOOM!': 5, 'KRAK!': 4, 'BAM!': 3, 'POW!': 2, 'CLANG!': 2 };
+const CALLOUT_SIZE = { 'POW!': 26, 'CLANG!': 28, 'BAM!': 30, 'KRAK!': 32, 'BOOM!': 40 };
+function isBossStatus(text) {
+  return text === 'POD DOWN' || text === 'CORE EXPOSED!' || text === 'CORE SEALED'
+    || text.indexOf('CORE HIT') === 0 || text === 'CORE LOCKED' || text.indexOf('CLEAN WAVE') === 0;
+}
+function addCallout(w, word, x, y) {
+  const prio = CALLOUT_PRIO[word] || 1;
+  x = Math.max(110, Math.min(850, x)); y = Math.max(118, Math.min(545, y)); // the whole burst stays inside the floor, clear of rim and HUD
+  let near = 0, total = 0, weakest = null;
+  for (const f of w.fx) {
+    if (f.kind === 'popup' && prio <= 3 && isBossStatus(f.text) && Math.hypot(f.x - x, f.y - y) < 110) return;
+    if (f.kind !== 'callout') continue;
+    total++;
+    const d = Math.hypot(f.x - x, f.y - y);
+    if (d < 72) {
+      // one event point carries ONE label: a bigger word (a collision's
+      // BAM over the punch's POW) replaces the smaller; anything else is
+      // dropped — two bursts on one spot read as a smudge, not emphasis
+      if (prio > f.prio) { w.fx.splice(w.fx.indexOf(f), 1); total--; }
+      else return;
+      continue;
+    }
+    if (d < 150) {
+      near++;
+      if (f.word === word) return; // never the same word twice on one spot
+      if (!weakest || f.prio < weakest.prio) weakest = f;
+    }
+  }
+  if (near >= 2) return;
+  if (total >= 3) {
+    if (prio < 4 || !weakest) return;
+    w.fx.splice(w.fx.indexOf(weakest), 1); // a BOOM/KRAK may evict the weakest nearby word
+  }
+  addFx(w, { kind: 'callout', word, x, y, t: 0, life: word === 'BOOM!' ? 0.5 : 0.4,
+    size: CALLOUT_SIZE[word] || 26, prio, tilt: (((x * 7 + y * 13) % 9) - 4) * Math.PI / 180 });
+}
 function burst(w, x, y, col) { // KO: body breaks into blocks
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + (x % 7) * 0.1;
@@ -139,6 +182,7 @@ function explode(w, u) {
     scoreKO(w, v);
     burst(w, v.x, v.y, '#FF5364');
     addFx(w, { kind: 'boom', x: v.x, y: v.y, t: 0, life: 0.34, r: BLAST_R });
+    addCallout(w, 'BOOM!', v.x, v.y);
     addFx(w, { kind: 'ring', x: v.x, y: v.y, t: 0, life: 0.3, col: 'coral' });
     w.freezeT = Math.max(w.freezeT, 0.06);
     shake(w, 7, 0.7);
@@ -255,6 +299,7 @@ function resolvePunchHit(w) { // called once, at the strike moment
       // a steel ring on the shield face: a block must look different from a hit
       addFx(w, { kind: 'ring', x: r.x + Math.cos(r.face) * 26, y: r.y, t: 0, life: 0.3, col: 'steel' });
       addFx(w, { kind: 'popup', x: r.x, y: r.y - 36, t: 0, life: 0.6, text: 'BLOCKED' });
+      addCallout(w, 'CLANG!', r.x + Math.cos(r.face) * 30, r.y);
       if (window.__bsAudio) window.__bsAudio.clang();
       return;
     }
@@ -269,6 +314,7 @@ function resolvePunchHit(w) { // called once, at the strike moment
   const cd = (88 + bestD) / 2;
   addFx(w, { kind: 'star', x: p.x + Math.cos(p.aim) * cd, y: p.y + Math.sin(p.aim) * cd, t: 0, life: 0.10, r: 27, shrink: 1 });
   addFx(w, { kind: 'sparks', x: r.x, y: r.y, t: 0, life: 0.12, seed: (r.x * 3 + r.y) | 0, col: 'spark' });
+  addCallout(w, 'POW!', p.x + Math.cos(p.aim) * cd, p.y + Math.sin(p.aim) * cd);
   if (window.__bsAudio) window.__bsAudio.thud();
 }
 function stepPlayer(w, dt, input) {
@@ -328,12 +374,14 @@ function stepThrown(w, r, dt) {
     w.plateFlashL = 0.25;
     addFx(w, { kind: 'ring', x: PLATE.lw - 8, y: r.y, t: 0, life: 0.3, col: 'cyan' });
     addFx(w, { kind: 'sparks', x: PLATE.lw, y: r.y, t: 0, life: 0.16, seed: (r.y * 5) | 0, col: 'cyan' });
+    addCallout(w, 'CLANG!', PLATE.lw + 16, r.y);
     if (window.__bsAudio) window.__bsAudio.plate();
   } else if (r.x > PLATE.rw && r.y > PLATE.y0 && r.y < PLATE.y1 && r.vx > 0) {
     r.x = PLATE.rw - 15; r.vx = -Math.abs(r.vx) * 0.92; r.hops++; onPlate = true;
     w.plateFlashR = 0.25;
     addFx(w, { kind: 'ring', x: PLATE.rw + 8, y: r.y, t: 0, life: 0.3, col: 'cyan' });
     addFx(w, { kind: 'sparks', x: PLATE.rw, y: r.y, t: 0, life: 0.16, seed: (r.y * 5) | 0, col: 'cyan' });
+    addCallout(w, 'CLANG!', PLATE.rw - 16, r.y);
     if (window.__bsAudio) window.__bsAudio.plate();
   }
   // boss pods: a thrown unit is the key that opens the press
@@ -348,6 +396,7 @@ function stepThrown(w, r, dt) {
         if (window.__bsAudio) window.__bsAudio.clang();
         if (pod.hp <= 0) {
           pod.broken = true;
+          addCallout(w, 'KRAK!', px, py);
           burst(w, px, py, '#52616B');
           if (b.pods.l.broken && b.pods.r.broken) {
             b.coreExposedT = 6;
@@ -557,6 +606,7 @@ function stepWorld(w, dt, input) {
           w.chain++; w.mult = Math.min(1 + w.chain, 8); w.maxChain = Math.max(w.maxChain, w.chain);
           w.freezeT = Math.max(w.freezeT, 0.03);
           addFx(w, { kind: 'star', x: (r.x + o.x) / 2, y: (r.y + o.y) / 2, t: 0, life: 0.10, r: 25, shrink: 1 });
+          addCallout(w, 'BAM!', (r.x + o.x) / 2, (r.y + o.y) / 2);
           if (window.__bsAudio) window.__bsAudio.thud();
           break;
         }

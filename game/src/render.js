@@ -38,6 +38,10 @@ function bakeHalftone() {
   return cv;
 }
 let HT = null, FLAGS = { shake: 1, flash: 1 };
+// Floor-interior clip: telegraph and blast rings belong to the play field —
+// they must never bleed into the HUD strip or over the rim (review fix:
+// a primed Volatile near the top wall painted its dashed ring into the HUD).
+function clipFloor(c) { c.beginPath(); c.rect(32, 76, 896, 532); c.clip(); }
 const WAVE_TINT = ['#263442', '#27384A', '#2A3644', '#2C3440', '#2E3242', '#222A37'];
 function drawArena(c, w) {
   c.fillStyle = P.bg; c.fillRect(0, 0, 960, 640);
@@ -56,6 +60,21 @@ function drawArena(c, w) {
   c.beginPath(); c.moveTo(620, 540); c.lineTo(694, 528); c.stroke();
   if (!HT) HT = bakeHalftone();
   c.drawImage(HT, 0, 0);
+  // directed pass §5: a very soft edge vignette (depth without darkening
+  // any actor — it lives on the floor layer only), rim rivets, and one
+  // quiet service grate on the top rim. Nothing decorative mid-floor.
+  const vg = c.createRadialGradient(480, 342, 300, 480, 342, 640);
+  vg.addColorStop(0, 'rgba(5,8,12,0)');
+  vg.addColorStop(1, 'rgba(5,8,12,0.20)');
+  c.fillStyle = vg; c.fillRect(m, top, 960 - 2 * m, bot - top);
+  c.fillStyle = 'rgba(11,14,19,0.35)';
+  for (let x = m + 59; x < 960 - m - 20; x += 118) {
+    c.beginPath(); c.arc(x, top + 9, 3, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(x, bot - 9, 3, 0, Math.PI * 2); c.fill();
+  }
+  c.save(); c.globalAlpha = 0.5; c.fillStyle = P.seam;
+  for (let i = 0; i < 5; i++) c.fillRect(742 + i * 16, top + 4, 9, 12);
+  c.restore();
   c.restore();
   drawPlate(c, 40, 342, 1, w.plateFlashL > 0);
   drawPlate(c, 920, 342, -1, w.plateFlashR > 0);
@@ -67,6 +86,11 @@ function drawPlate(c, x, y, flip, flash) {
   rr(c, -10, -46, 20, 92, 8); fs(c, P.steelD, 3);
   rr(c, -6, -38, 12, 76, 6); fs(c, flash ? '#DFFBFF' : P.cyan, 2);
   c.fillStyle = P.ink; poly(c, [[-1, -14], [5, 0], [-1, 14]]); c.fill();
+  // two small chevrons just off the face, pointing back into the arena:
+  // the rebound direction reads at thumbnail size (§5), without promising
+  // any particular trajectory
+  c.fillStyle = flash ? '#DFFBFF' : P.cyan;
+  for (const cy of [-24, 24]) { poly(c, [[13, cy - 8], [21, cy], [13, cy + 8], [16, cy]]); c.fill(); }
   c.restore();
 }
 function drawStar(c, x, y, r, rot, alpha) {
@@ -289,17 +313,24 @@ function drawBulwark(c, r, time) {
 }
 function drawVolatile(c, r, time) {
   if (r.primed) { // blast ring: the whole point of the telegraph
-    c.save(); c.strokeStyle = P.coral; c.lineWidth = 2; c.setLineDash([8, 7]);
-    c.globalAlpha = 0.35 + 0.25 * Math.sin(time * 9);
+    c.save(); clipFloor(c); c.strokeStyle = P.coral; c.lineWidth = 2; c.setLineDash([8, 7]);
+    // reduced-flash mode: a steady ring, not a pulsing one (§7 check)
+    c.globalAlpha = FLAGS.flash ? 0.35 + 0.25 * Math.sin(time * 9) : 0.5;
     c.beginPath(); c.arc(r.x, r.y, BLAST_R, 0, Math.PI * 2); c.stroke(); c.restore();
   }
   shadowC(c, r.x, r.y + 20, 42);
   c.save(); c.translate(r.x, r.y);
   if (r.state === 'thrown') c.rotate(r.spin);
   let body = P.coral;
-  if (r.primed) { // escalating blink: faster as the fuse burns down
+  if (r.primed && FLAGS.flash) { // escalating blink: faster as the fuse burns down
     const rate = r.fuse < 0.35 ? 15 : r.fuse < 0.7 ? 9 : 4.5;
     if (Math.sin(time * rate * Math.PI) > 0) body = P.yellow;
+  } else if (r.primed) {
+    // reduced flash: the body colour stays stable; urgency is carried by a
+    // slow, gentle pulse ring around the cap instead of a strobe swap
+    c.save(); c.globalAlpha = 0.35 + 0.15 * Math.sin(time * 3);
+    c.strokeStyle = P.yellow; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, -2, 25, 0, Math.PI * 2); c.stroke(); c.restore();
   }
   c.beginPath(); c.arc(0, -2, 20, 0, Math.PI * 2); fs(c, body, 3);
   c.beginPath(); c.arc(6, 4, 15, -0.6, 1.9); c.fillStyle = P.coralD; c.fill();
@@ -372,10 +403,81 @@ function drawBoss(c, b, time) {
       c.beginPath(); c.arc(bx, by, 2.4, 0, Math.PI * 2); c.fill();
     }
   }
-  // nameplate last, so pods and core never cover it
+  // nameplate last, on its own plaque ABOVE the chassis (directed pass §9):
+  // it used to sit on the press body where pods, popups and the core all
+  // competed for the same pixels. The plaque follows b.x, keeps clear of
+  // the HUD, and never shares space with a phase message.
+  rr(c, -52, -84, 104, 24, 6); fs(c, P.ink, 2);
   c.fillStyle = P.yellow; c.font = '900 13px Arial, sans-serif'; c.textAlign = 'center';
-  c.fillText('FOREMAN', 58, 30);
+  c.fillText('FOREMAN', 0, -66);
   c.restore();
+}
+// Comic callouts (§6 of the directed visual pass): a spiked burst, an ink
+// outline, a coloured offset shadow in the event's colour, and the word.
+// POW = punch (orange), BAM = body collision (coral), CLANG = steel/plate
+// (cyan), KRAK = pod break (yellow), BOOM = explosion (coral burst, ivory
+// word). They rise a little, settle fast, and never blink.
+const CALLOUT_LOOK = {
+  'POW!':   { fill: '#E9E0C8', text: '#0B0E13', off: '#F16B3A', wide: 1.15 },
+  'BAM!':   { fill: '#E9E0C8', text: '#0B0E13', off: '#FF5364', wide: 1.30 },
+  'CLANG!': { fill: '#E9E0C8', text: '#0B0E13', off: '#65D9E6', wide: 1.50 },
+  'KRAK!':  { fill: '#F4C64E', text: '#0B0E13', off: '#0B0E13', wide: 1.35 },
+  'BOOM!':  { fill: '#FF5364', text: '#E9E0C8', off: '#0B0E13', wide: 1.30 },
+};
+function burstPath(c, rx, ry) {
+  c.beginPath();
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2, rad = (i % 2) ? 0.70 : 1;
+    const px = Math.cos(a) * rx * rad, py = Math.sin(a) * ry * rad;
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.closePath();
+}
+function drawCallout(c, f, k) {
+  const look = CALLOUT_LOOK[f.word] || CALLOUT_LOOK['POW!'];
+  let s;
+  if (k < 0.22) s = 0.3 + (k / 0.22) * 0.82;              // fast pop-in with a slight overshoot
+  else s = 1.12 - 0.12 * Math.min(1, (k - 0.22) / 0.2);   // then settle to 1
+  c.save();
+  c.globalAlpha = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+  c.translate(f.x, f.y - 14 * k);
+  c.rotate(f.tilt || 0);
+  c.scale(s, s);
+  // the burst is sized from the measured word, so the letters always sit
+  // INSIDE the burst (first capture round: a fixed radius left 900-weight
+  // text overflowing the burst on every side, unreadable at any size)
+  c.font = '900 ' + f.size + 'px Arial, sans-serif';
+  const rx = c.measureText(f.word).width / 2 + f.size * 0.55, ry = f.size * 0.74;
+  c.save(); c.translate(3.5, 3.5); burstPath(c, rx, ry); c.fillStyle = look.off; c.fill(); c.restore();
+  burstPath(c, rx, ry); fs(c, look.fill, 3.5);
+  c.fillStyle = look.text;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(f.word, 0, 2);
+  c.restore();
+}
+// Short motion streaks behind a thrown unit, from its real velocity —
+// never a predicted path. Ivory/coral for a plain throw; a cyan accent
+// once the unit has truly rebounded off a plate (hops > 0).
+function drawTrails(c, w) {
+  for (const r of w.runners) {
+    if (r.state !== 'thrown') continue;
+    const sp = Math.hypot(r.vx, r.vy);
+    if (sp < 200) continue;
+    const ux = r.vx / sp, uy = r.vy / sp, px = -uy, py = ux;
+    c.save();
+    c.strokeStyle = r.hops > 0 ? 'rgba(101,217,230,0.55)' : 'rgba(233,224,200,0.40)';
+    c.lineWidth = 3; c.lineCap = 'round';
+    for (let i = 1; i <= 3; i++) {
+      const bx = r.x - ux * (16 + i * 13), by = r.y - uy * (16 + i * 13);
+      const off = (i % 2 ? 1 : -1) * (5 + i * 2);
+      c.globalAlpha = 0.5 - i * 0.12;
+      c.beginPath();
+      c.moveTo(bx + px * off, by + py * off);
+      c.lineTo(bx + px * off - ux * 13, by + py * off - uy * 13);
+      c.stroke();
+    }
+    c.restore();
+  }
 }
 function drawBolts(c, w) {
   for (const bo of w.bolts) {
@@ -407,7 +509,7 @@ function drawFx(c, w) {
     const k = f.t / f.life;
     if (f.kind === 'star') drawStar(c, f.x, f.y, f.r * (FLAGS.flash ? 1 : 0.6) * (f.shrink ? (1 - 0.5 * k) : (0.6 + 0.4 * k)), k * 0.6, 1 - k);
     else if (f.kind === 'boom') {
-      c.save();
+      c.save(); clipFloor(c);
       c.globalAlpha = (1 - k) * 0.55; c.fillStyle = P.coral;
       c.beginPath(); c.arc(f.x, f.y, f.r * (0.3 + 0.7 * k), 0, Math.PI * 2); c.fill();
       c.globalAlpha = (1 - k) * 0.85; c.fillStyle = P.spark;
@@ -418,6 +520,8 @@ function drawFx(c, w) {
     else if (f.kind === 'ring') {
       c.save(); c.strokeStyle = f.col === 'coral' ? P.coral : f.col === 'steel' ? '#C7D0D8' : P.cyan; c.lineWidth = 3; c.globalAlpha = 1 - k;
       c.beginPath(); c.arc(f.x, f.y, 10 + 34 * k, 0, Math.PI * 2); c.stroke(); c.restore();
+    } else if (f.kind === 'callout') {
+      drawCallout(c, f, k);
     } else if (f.kind === 'popup') {
       c.save(); c.globalAlpha = 1 - k * k; c.fillStyle = P.yellow;
       c.font = '900 19px Arial, sans-serif'; c.textAlign = 'center';
@@ -436,10 +540,19 @@ function drawHUD(c, w) {
   c.save();
   c.fillStyle = '#0B0E13'; c.fillRect(0, 0, 960, HUD_H);
   c.fillStyle = P.yellow; c.fillRect(0, HUD_H - 3, 960, 3);
-  for (let i = 0; i < w.player.lives; i++) {
-    c.save(); c.translate(40 + i * 34, 27);
-    rr(c, -11, -10, 22, 19, 6); fs(c, P.ivory, 2);
-    rr(c, -7, -4, 14, 6, 3); c.fillStyle = P.yellow; c.fill(); c.restore();
+  // lives: a named label and always three slots, so a lost life reads as
+  // an empty slot instead of a shorter row (directed pass §8)
+  c.fillStyle = P.ivoryD; c.font = '900 10px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('LIVES', 74, 8);
+  for (let i = 0; i < 3; i++) {
+    c.save(); c.translate(40 + i * 34, 31);
+    if (i < w.player.lives) {
+      rr(c, -11, -10, 22, 19, 6); fs(c, P.ivory, 2);
+      rr(c, -7, -4, 14, 6, 3); c.fillStyle = P.yellow; c.fill();
+    } else {
+      rr(c, -11, -10, 22, 19, 6); fs(c, P.steelD, 2);
+    }
+    c.restore();
   }
   c.fillStyle = P.ivory; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.font = '900 24px Arial, sans-serif';
@@ -448,7 +561,7 @@ function drawHUD(c, w) {
   c.fillText(w.mult > 1 ? 'CHAIN ×' + w.mult : 'PUNCH ENEMIES INTO EACH OTHER', 480, 42);
   c.fillStyle = P.ivory; c.font = '900 19px Arial, sans-serif'; c.textAlign = 'right';
   c.fillText('WAVE ' + w.wave + '/06', 928, 21);
-  c.font = '700 12px Arial, sans-serif'; c.fillStyle = P.ivoryD;
+  c.font = '700 13px Arial, sans-serif'; c.fillStyle = P.ivoryD;
   c.fillText('BEST ' + Math.max(w.best, w.score), 928, 42);
   c.restore();
 }
@@ -456,36 +569,57 @@ function drawOverlay(c, w) {
   c.save(); c.textAlign = 'center';
   if (w.mode === 'title') {
     c.fillStyle = 'rgba(5,8,12,0.72)'; c.fillRect(0, HUD_H, 960, 640 - HUD_H);
+    // a steel-edged placard carries the words; the arena stays visible around it
+    rr(c, 196, 176, 568, 292, 14); fs(c, 'rgba(11,14,19,0.66)', 3);
     c.fillStyle = P.ivory; c.font = '900 64px Arial, sans-serif';
-    c.fillText('BREAKSHIFT', 480, 268);
+    c.fillText('BREAKSHIFT', 480, 262);
     c.fillStyle = P.fist; c.font = '900 25px Arial, sans-serif';
-    c.fillText('CLOCK OUT. HIT BACK.', 480, 312);
+    c.fillText('CLOCK OUT. HIT BACK.', 480, 304);
+    c.fillStyle = P.yellow; c.font = '900 17px Arial, sans-serif';
+    c.fillText('PUNCH • LAUNCH • REBOUND • CHAIN', 480, 338);
     c.fillStyle = P.ivory; c.font = '700 19px Arial, sans-serif';
-    c.fillText('WASD move · Mouse aim · Click punch · Space dash', 480, 372);
+    c.fillText('WASD move · Mouse aim · Click punch · Space dash', 480, 376);
     c.font = '700 15px Arial, sans-serif'; c.fillStyle = P.ivoryD;
     c.fillText('V shake: ' + (w.flags.shake === 1 ? 'FULL' : w.flags.shake > 0 ? 'LOW' : 'OFF')
-      + ' · F flash: ' + (w.flags.flash ? 'ON' : 'REDUCED') + ' · M sound', 480, 398);
+      + ' · F flash: ' + (w.flags.flash ? 'ON' : 'REDUCED') + ' · M sound', 480, 402);
     c.fillStyle = P.yellow; c.font = '900 21px Arial, sans-serif';
-    c.fillText('CLICK TO START', 480, 434);
-  } else if (w.mode === 'win') {
-    c.fillStyle = 'rgba(5,8,12,0.72)'; c.fillRect(0, HUD_H, 960, 640 - HUD_H);
-    c.fillStyle = P.yellow; c.font = '900 52px Arial, sans-serif';
-    c.fillText('SHIFT COMPLETE', 480, 252);
-    c.fillStyle = P.ivory; c.font = '900 30px Arial, sans-serif';
-    c.fillText('FINAL SCORE ' + w.score, 480, 312);
-    c.font = '700 19px Arial, sans-serif'; c.fillStyle = P.ivoryD;
+    c.fillText('CLICK TO START', 480, 440);
+  } else if (w.mode === 'win' || w.mode === 'over') {
+    // Results panel (§9): only statistics the world truly keeps — score,
+    // wave reached, run time, best, and the MAX MULTIPLIER actually paid
+    // (w.maxChain counts chain steps; the multiplier it produced is
+    // min(1 + steps, 8), and the label must say so). No invented KOs.
+    const win = w.mode === 'win';
+    c.fillStyle = 'rgba(5,8,12,0.60)'; c.fillRect(0, HUD_H, 960, 640 - HUD_H);
+    rr(c, 180, 158, 600, 330, 14); fs(c, 'rgba(11,14,19,0.90)', 3);
+    c.fillStyle = win ? P.yellow : P.coral; c.fillRect(196, 158, 568, 5);
+    c.fillStyle = win ? P.yellow : P.coral; c.font = '900 50px Arial, sans-serif';
+    c.fillText(win ? 'SHIFT COMPLETE' : 'SHIFT OVER', 480, 232);
+    c.fillStyle = P.ivoryD; c.font = '900 15px Arial, sans-serif';
+    c.fillText('FINAL SCORE', 480, 272);
+    c.fillStyle = P.ivory; c.font = '900 40px Arial, sans-serif';
+    c.fillText('' + w.score, 480, 316);
     const mm = Math.floor(w.time / 60), ss = Math.floor(w.time % 60);
-    c.fillText('TIME ' + mm + ':' + String(ss).padStart(2, '0') + ' · MAX CHAIN ×' + (1 + w.maxChain), 480, 350);
+    const stats = [
+      ['WAVE REACHED', w.wave + '/06'],
+      ['TIME', mm + ':' + String(ss).padStart(2, '0')],
+      ['MAX MULTIPLIER', '×' + Math.min(1 + w.maxChain, 8)],
+      ['BEST', '' + Math.max(w.best, w.score)],
+    ];
+    c.font = '900 19px Arial, sans-serif';
+    stats.forEach(([label, val], i) => {
+      const gx = i % 2 === 0 ? 330 : 630, gy = 362 + Math.floor(i / 2) * 40;
+      c.fillStyle = P.ivoryD; c.font = '700 13px Arial, sans-serif';
+      c.fillText(label, gx, gy - 14);
+      c.fillStyle = P.ivory; c.font = '900 21px Arial, sans-serif';
+      c.fillText(val, gx, gy + 12);
+    });
+    if (win) {
+      c.fillStyle = P.yellow; c.font = '900 17px Arial, sans-serif';
+      c.fillText('LIVES LEFT ' + w.player.lives, 480, 452 - 14);
+    }
     c.fillStyle = P.yellow; c.font = '900 20px Arial, sans-serif';
-    c.fillText('PRESS R TO WORK AGAIN', 480, 404);
-  } else if (w.mode === 'over') {
-    c.fillStyle = 'rgba(5,8,12,0.72)'; c.fillRect(0, HUD_H, 960, 640 - HUD_H);
-    c.fillStyle = P.coral; c.font = '900 52px Arial, sans-serif';
-    c.fillText('SHIFT OVER', 480, 280);
-    c.fillStyle = P.ivory; c.font = '900 30px Arial, sans-serif';
-    c.fillText('FINAL SCORE ' + w.score, 480, 336);
-    c.fillStyle = P.yellow; c.font = '900 20px Arial, sans-serif';
-    c.fillText('PRESS R TO WORK AGAIN', 480, 392);
+    c.fillText('PRESS R TO WORK AGAIN', 480, win ? 470 : 456);
   } else if (w.mode === 'pause') {
     c.fillStyle = 'rgba(5,8,12,0.55)'; c.fillRect(0, HUD_H, 960, 640 - HUD_H);
     c.fillStyle = P.ivory; c.font = '900 40px Arial, sans-serif';
@@ -502,6 +636,7 @@ function render(c, w) {
   }
   drawArena(c, w);
   if (w.boss && !w.boss.down) drawBoss(c, w.boss, w.time);
+  drawTrails(c, w);
   const actors = [...w.runners].sort((a, b) => a.y - b.y);
   for (const r of actors) {
     if (r.kind === 'runner') drawRunner(c, r, w.time);

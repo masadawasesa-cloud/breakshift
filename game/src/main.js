@@ -3,7 +3,12 @@
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const world = createWorld();
-window.__BS_WORLD = world;
+// Debug exposure is opt-in only: the world/frame globals exist solely so
+// the local test harness (shots.js, injected by the suites) can observe
+// the game. They are set ONLY when the page URL carries ?devhooks — the
+// public build at its plain URL exposes no state hooks at all.
+const DEV_HOOKS = new URLSearchParams(location.search).has('devhooks');
+if (DEV_HOOKS) window.__BS_WORLD = world;
 const input = { left: 0, right: 0, up: 0, down: 0, mx: 480, my: 320, dash: false };
 let punchQueued = false, mouseDown = false;
 
@@ -89,6 +94,6 @@ function loop(now) {
   punchQueued = false;
   stepWorld(world, dt, input);
   render(ctx, world);
-  window.__BS_FRAME = frame;
+  if (DEV_HOOKS) window.__BS_FRAME = frame;
 }
 requestAnimationFrame(loop);
