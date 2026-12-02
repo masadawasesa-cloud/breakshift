@@ -192,3 +192,60 @@ tes internal, bukan verifikasi independen.
   disubmit: 3164be153b30843741139a230b4f62a31824c105.
 - BERHENTI DI GERBANG D — menunggu kata submit Ndoro (target sebelum
   cutoff ronde 1, 2 Des 09:00 WIB; deadline final 3 Des 03:00 WIB).
+
+## Audit live Ndoro + putaran perbaikan (2 Des 06:51–08:40 WIB)
+
+- Ndoro mengaudit build LIVE di Pages (bot input normal, fixture modul,
+  baca sumber): nilai 7,3/10, rilis BELUM lulus. Tiga blocker: B1 softlock
+  bos (jendela inti 6 dtk terlewat → pod broken selamanya), B2 R mati di
+  layar menang, B3 exception ledakan (mutasi array saat iterasi). Plus
+  C1 dash per-sumbu (diagonal √2 terlalu cepat), C2 pukulan resolve
+  sebelum tinju tiba secara visual, C3 input nyangkut saat blur,
+  D1 prioritas terminal ganda, D2 reset menyisakan state, E1 petunjuk
+  bos tipis. Bagian H audit = perintah kerja: SATU putaran perbaikan,
+  tanpa fitur baru, tanpa rombak gaya, lalu Tahap 8 lagi dan berhenti
+  di Gerbang D.
+- Perbaikan diterapkan (world.js/render.js/main.js): pod pulih +
+  CORE SEALED saat jendela terlewat (siklus bisa berulang); R menerima
+  mode win; loop unit memakai snapshot + cek keanggotaan, penghapusan
+  menyelesaikan indeksnya sendiri; dash satu vektor utuh (gerak/aim);
+  pose strike mulai di ext penuh 48 — tinju, bintang, suara, hitstop
+  satu momen kontak; blur membuang semua input tertahan, tab tersembunyi
+  ikut pause; kematian ditandai lalu diputuskan SEKALI di akhir frame,
+  mendahului kemenangan (bos jatuh + pemain jatuh seframe = kalah);
+  startGame membersihkan flash/plate/shake/banner/freeze/hold/count
+  (best + preferensi aksesibilitas sengaja dipertahankan); banner wave 6
+  berbunyi THROW ENEMIES INTO BOTH PODS, pod hancur → POD DOWN, pod utuh
+  berdenyut cincin koral.
+- Bug laten tambahan ditemukan suite audit sendiri dan diperbaiki:
+  clearT basi bisa selamat masuk wave 6 → startWave(7) crash.
+  startWave kini mengosongkan clearT; lompatan wave dijaga wave < 6.
+- Verifikasi: drive-slice 15/15, drive-full 16/16, suite BARU
+  drive-audit 19/19 (siklus bos penuh pasca-jendela-terlewat, R dari
+  menang, ledakan dua urutan spawn + rantai bersarang dengan skor eksak
+  350/350/450→900, dash 4 arah + rasio diagonal 1,00, pose strike =
+  kontak, blur/tab, terminal seframe, reset) — nol exception di ketiganya.
+- Progres NATURAL: bot v4 (perbaikan berbasis log penyebab kematian:
+  peluru Gunner penyebab utama, lalu berdiri di samping Bulwark dazed)
+  mencapai WAVE 6 — bos — skor 8.050 pada percobaan ke-11 dari 14.
+  Total 40 percobaan (v2+v3+v4): menang alami BELUM tercapai; median
+  kematian wave 3. Dinyatakan apa adanya di TEST_REPORT v2; menang
+  terbukti lewat fixture terlabel. Tidak ada rebalance sepihak.
+- Kemas ulang: TEST_REPORT.md v2; screenshot kontes diperbarui dari
+  build perbaikan (01 ledakan rantai, 02 campuran wave 5 — keempat tipe
+  musuh + garis telegraf charge, 03 inti bos terbuka, 04 game over
+  FINAL SCORE 600). Push pertama gagal 502 dua kali: sebabnya folder
+  tahap8/ (56 MB, 1.353 berkas frame natural) ikut terbawa pohon repo —
+  ditambah ke SKIP_DIRS skrip push, push ulang bersih 26 detik:
+  20 berkas, HEAD GitHub **1a3fc33e25cd02279e821358d3c00f65e54a29fa**.
+  Pages terverifikasi menyajikan build perbaikan (CORE SEALED terbaca
+  di world.js live). Usage diekspor ulang ASLI dari muse.db
+  (muse-usage-breakshift-v2.jsonl, 130 baris). Kit check: ENOSPC di
+  /tmp (tmpfs 512 MB) diatasi dengan TMPDIR ke /home — hasil akhir
+  **14 lulus, 0 gagal** ("ok: every check run here passes"),
+  thinking_priced lulus (34 record terpakai), authorship 61,5%.
+  Bundle sha256 014091d4…
+- BERHENTI DI GERBANG D (lagi) — menunggu kata submit Ndoro.
+  Deadline final 3 Des 03:00 WIB; cutoff ronde 1 (2 Des 09:00 WIB)
+  diperkirakan lewat tanpa submit — entri tetap terhitung dari ronde
+  saat masuk.

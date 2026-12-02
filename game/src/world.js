@@ -104,7 +104,7 @@ function koUnit(w, u) {
   // absent unit as already handled — never splice blind, never score twice.
   const idx = w.runners.indexOf(u);
   if (idx < 0) return;
-  if (u.kind === 'volatile' && u.primed) { explode(w, u, idx); return; }
+  if (u.kind === 'volatile' && u.primed) { explode(w, u); return; }
   scoreKO(w, u);
   burst(w, u.x, u.y, '#FF5364');
   w.freezeT = Math.max(w.freezeT, 0.05);
@@ -112,25 +112,50 @@ function koUnit(w, u) {
   w.runners.splice(idx, 1);
   if (window.__bsAudio) window.__bsAudio.ko();
 }
-function explode(w, u, idx) {
-  // Volatile goes off: everything inside the ring is destroyed, friend or foe.
-  scoreKO(w, u);
-  burst(w, u.x, u.y, '#FF5364');
-  addFx(w, { kind: 'boom', x: u.x, y: u.y, t: 0, life: 0.34, r: BLAST_R });
-  addFx(w, { kind: 'ring', x: u.x, y: u.y, t: 0, life: 0.3, col: 'coral' });
-  w.freezeT = Math.max(w.freezeT, 0.06);
-  shake(w, 7, 0.7);
-  if (window.__bsAudio) window.__bsAudio.boom();
-  const selfAt = w.runners.indexOf(u);
-  if (selfAt >= 0) w.runners.splice(selfAt, 1);
-  const p = w.player;
-  if (p.invulnT <= 0 && p.dashT <= 0 && Math.hypot(p.x - u.x, p.y - u.y) < BLAST_R) hitPlayer(w);
-  for (let i = w.runners.length - 1; i >= 0; i--) {
-    const o = w.runners[i];
-    if (Math.hypot(o.x - u.x, o.y - u.y) < BLAST_R) {
-      w.chain++; w.mult = Math.min(1 + w.chain, 8); w.maxChain = Math.max(w.maxChain, w.chain);
-      if (o.kind === 'volatile' && o.primed && o.fuse > 0.15) o.fuse = 0.15; // chain-detonate a beat later
-      else koUnit(w, o, i);
+function explode(w, u) {
+  // Volatile detonation, processed as a queue of generations — never
+  // recursively. A blast can set a second Volatile off inside the same
+  // event; the old recursive call let that inner blast shrink w.runners
+  // under the outer blast's index loop, which then read past the end of
+  // the shortened list (Gate D re-audit repro: Runner + two primed
+  // Volatiles on one spot, TypeError reading 'x').
+  //
+  // The chain rule, deliberately: each generation is ONE chain step.
+  // The detonating unit scores at the multiplier standing when its
+  // generation starts; the chain then advances once (mult = 1 + chain,
+  // cap 8) and every unit that blast destroys scores at that stepped
+  // multiplier — the whole blast shares the step, so the event's total
+  // never depends on the order units happen to sit in the list. A
+  // primed Volatile caught with fuse > 0.15 is fuse-cut to 0.15 and
+  // survives the event (it goes off on its own fuse, as a new event);
+  // with fuse <= 0.15 it joins the queue as the next generation. The
+  // seen set gives every unit at most one fate per event: queued,
+  // fuse-cut, or destroyed — scored exactly once.
+  const queue = [u];
+  const seen = new Set(queue);
+  while (queue.length) {
+    const v = queue.shift();
+    if (!w.runners.includes(v)) continue; // already removed by an earlier generation
+    scoreKO(w, v);
+    burst(w, v.x, v.y, '#FF5364');
+    addFx(w, { kind: 'boom', x: v.x, y: v.y, t: 0, life: 0.34, r: BLAST_R });
+    addFx(w, { kind: 'ring', x: v.x, y: v.y, t: 0, life: 0.3, col: 'coral' });
+    w.freezeT = Math.max(w.freezeT, 0.06);
+    shake(w, 7, 0.7);
+    if (window.__bsAudio) window.__bsAudio.boom();
+    w.runners.splice(w.runners.indexOf(v), 1);
+    const p = w.player;
+    if (p.invulnT <= 0 && p.dashT <= 0 && Math.hypot(p.x - v.x, p.y - v.y) < BLAST_R) hitPlayer(w);
+    w.chain++; w.mult = Math.min(1 + w.chain, 8); w.maxChain = Math.max(w.maxChain, w.chain);
+    // The victim set is fixed at this instant, as references: the list
+    // may shrink while victims are processed, a reference cannot go stale.
+    const victims = w.runners.filter(o => Math.hypot(o.x - v.x, o.y - v.y) < BLAST_R);
+    for (const o of victims) {
+      if (seen.has(o) || !w.runners.includes(o)) continue;
+      seen.add(o);
+      if (o.kind === 'volatile' && o.primed && o.fuse > 0.15) { o.fuse = 0.15; continue; }
+      if (o.kind === 'volatile' && o.primed) { queue.push(o); continue; }
+      koUnit(w, o);
     }
   }
 }
@@ -326,6 +351,9 @@ function stepThrown(w, r, dt) {
           burst(w, px, py, '#52616B');
           if (b.pods.l.broken && b.pods.r.broken) {
             b.coreExposedT = 6;
+            // One boss status at a time: CORE EXPOSED replaces a POD DOWN
+            // popup that is still on screen, never stacks on top of it.
+            w.fx = w.fx.filter(f => !(f.kind === 'popup' && f.text === 'POD DOWN'));
             addFx(w, { kind: 'popup', x: b.x, y: b.y - 46, t: 0, life: 1.1, text: 'CORE EXPOSED!' });
             if (window.__bsAudio) window.__bsAudio.coreOpen();
           } else {
@@ -362,7 +390,7 @@ function stepUnit(w, r, dt) {
     r.fuse -= dt;
     const stage = r.fuse < 0.35 ? 3 : r.fuse < 0.7 ? 2 : 1;
     if (stage > r.ticked) { r.ticked = stage; if (window.__bsAudio) window.__bsAudio.tick(); }
-    if (r.fuse <= 0) { const i = w.runners.indexOf(r); if (i >= 0) explode(w, r, i); return 'gone'; }
+    if (r.fuse <= 0) { if (w.runners.includes(r)) explode(w, r); return 'gone'; }
   }
   if (r.state === 'thrown') return stepThrown(w, r, dt);
   if (r.state === 'dazed') {
